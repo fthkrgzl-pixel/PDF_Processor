@@ -227,6 +227,50 @@ class HardwareResourceChecker:
         
         return output
 
+    def get_optimal_workers(self) -> int:
+        """
+        Calculate optimal number of parallel workers based on system resources
+
+        Returns:
+            Optimal worker count (integer)
+        """
+
+        # Base on CPU cores
+        cpu_count = self.resources.get('system', {}).get('cpu_count', 1)
+
+        # Start with half of CPU cores, minimum 1
+        optimal = max(1, cpu_count // 2)
+
+        # Check RAM availability (in GB)
+        ram_total_gb = self.resources.get('system', {}).get('ram_total', 0) / (1024**3)
+        if ram_total_gb < 2:
+            optimal = min(optimal, 1)  # Very low RAM - use only 1 worker
+        elif ram_total_gb < 4:
+            optimal = min(optimal, 2)
+        elif ram_total_gb < 8:
+            optimal = min(optimal, 3)
+
+        # Check for NVIDIA GPU with VRAM >= 4GB
+        if 'gpus' in self.resources:
+            for gpu in self.resources['gpus']:
+                if gpu.get('vendor') == 'NVIDIA':
+                    memory_total_mb = gpu.get('memory_total', 0)
+                    if memory_total_mb >= 4096:  # 4GB+ VRAM
+                        optimal = min(optimal + 2, 8)  # Add 2 workers if GPU is available and capable
+                        break
+
+        # Check for AMD ROCm or Intel OpenVINO (can also accelerate)
+        if 'accelerators' in self.resources:
+            for accel in self.resources['accelerators']:
+                if accel.get('type') in ['ROCm', 'OpenVINO']:
+                    optimal = min(optimal + 1, 8)  # Add 1 worker
+                    break
+
+        # Cap at reasonable maximum (avoid overloading system)
+        optimal = min(optimal, 16)
+
+        return optimal
+
 # Usage example
 def main():
     checker = HardwareResourceChecker()

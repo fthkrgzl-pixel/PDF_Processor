@@ -1,25 +1,49 @@
-# PDF Processing System Requirements
-# This project requires LM Studio with a Vision-Language Model
-# See README.md for detailed installation instructions
+# PDF Processing System Requirements v2.0
+# Python 3.8+ required
+
+# Core PDF Processing
+PyPDF2==3.0.1
+pdf2image==1.17.0
+
+# VLM API Client (OpenAI-compatible)
+openai==1.54.0
+
+# Image Processing
+Pillow==10.4.0
+
+# System Resources and Monitoring
+psutil==6.1.0
+
+# HTTP Requests
+requests==2.32.3
+urllib3==2.2.3
+
+# Optional: CPU info detection
+py-cpuinfo==9.0.0
+
+# Optional: Windows GPU detection
+# wmi==1.5.1  # Uncomment for Windows only
+
+# Development Dependencies (optional)
+# pytest==8.3.0
+# pytest-cov==4.1.0
+# black==24.0.0
+# flake8==7.0.0
 
 # IMPORTANT SYSTEM DEPENDENCIES (must be installed separately):
-# 1. LM Studio - Download from: https://lmstudio.ai/
-# 2. Poppler binaries - Download from: https://blog.alivate.com.au/poppler-windows/
-#    For Windows: Extract and add the 'bin' folder to your PATH environment variable
-#    For Linux: sudo apt install poppler-utils
-#    For macOS: brew install poppler
-
-# Core PDF Processing Dependencies
-PyPDF2==3.0.1
-pdf2image==1.16.0
-
-# LM Studio / OpenAI-compatible API Client
-openai==1.3.0
-
-# OCR Dependencies (for fallback processing)
-pytesseract==0.3.10
-Pillow==10.0.1
-
-# Networking and System Dependencies
-requests==2.31.0
-psutil==5.9.5
+# 
+# 1. LM Studio (for VLM processing)
+#    Download from: https://lmstudio.ai/
+#    - Install and load a Vision-Language Model (llava, bakllava, etc.)
+#    - Start the Local Server on port 1234 (default)
+#
+# 2. Poppler binaries (for PDF to image conversion)
+#    Windows: https://blog.alivate.com.au/poppler-windows/
+#    - Extract and add 'bin' folder to PATH environment variable
+#    Linux: sudo apt install poppler-utils
+#    macOS: brew install poppler
+#
+# 3. Tesseract OCR (optional, for fallback processing)
+#    Windows: https://github.com/tesseract-ocr/tesseract/releases
+#    Linux: sudo apt install tesseract-ocr
+#    macOS: brew install tesseract
