@@ -18,9 +18,8 @@ def test_imports():
     
     required_modules = [
         'PyPDF2',
-        'pdf2image',
+        'fitz',
         'PIL',
-        'openai',
         'requests',
         'psutil'
     ]
@@ -29,7 +28,10 @@ def test_imports():
     
     for module_name in required_modules:
         try:
-            __import__(module_name)
+            if module_name == 'fitz':
+                 import fitz
+            else:
+                __import__(module_name)
             print(f"✓ {module_name}")
         except ImportError as e:
             print(f"✗ {module_name} - {e}")
@@ -42,37 +44,6 @@ def test_imports():
     else:
         print("\n✓ All required modules imported successfully")
         return True
-
-def test_poppler():
-    """Test if Poppler is available"""
-    print("\n" + "=" * 60)
-    print("TESTING POPPLER")
-    print("=" * 60)
-    
-    try:
-        from pdf2image.exceptions import PDFInfoNotInstalledError
-        import pdf2image
-        
-        # Try to use pdfinfo
-        try:
-            pdf2image.pdfinfo_from_path("dummy.pdf")
-        except FileNotFoundError:
-            print("✓ Poppler is installed and accessible")
-            return True
-        except PDFInfoNotInstalledError:
-            print("✗ Poppler not found in PATH")
-            print("\nInstallation instructions:")
-            print("  Windows: https://blog.alivate.com.au/poppler-windows/")
-            print("  Linux: sudo apt install poppler-utils")
-            print("  macOS: brew install poppler")
-            return False
-        except Exception:
-            # Other error means poppler is available
-            print("✓ Poppler is installed")
-            return True
-    except Exception as e:
-        print(f"✗ Error testing Poppler: {e}")
-        return False
 
 def test_lm_studio():
     """Test if LM Studio is running"""
@@ -89,9 +60,14 @@ def test_lm_studio():
         )
         
         if response.status_code == 200:
-            models = response.json()
+            models_data = response.json().get('data', [])
             print(f"✓ LM Studio server is running")
-            print(f"  Models available: {len(models.get('data', []))}")
+            print(f"  Models available: {len(models_data)}")
+            
+            if models_data:
+                print("\n  Available Models:")
+                for model in models_data:
+                    print(f"  - {model['id']}")
             return True
         else:
             print(f"✗ LM Studio responded with status {response.status_code}")
@@ -190,7 +166,6 @@ def main():
     
     results = {
         "Imports": test_imports(),
-        "Poppler": test_poppler(),
         "LM Studio": test_lm_studio(),
         "System Resources": test_system_resources(),
         "Configuration": test_configuration(),

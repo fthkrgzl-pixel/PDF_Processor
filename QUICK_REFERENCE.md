@@ -1,4 +1,4 @@
-# Quick Reference Guide
+# Quick Reference Guide (v0.0.3)
 
 ## Module Overview
 
@@ -8,67 +8,28 @@
 |--------|---------|----------------------|
 | `main.py` | Entry point, CLI interface | `main()`, `print_banner()` |
 | `pdf_processor.py` | Main processing orchestration | `PDFProcessingSystem`, `ProcessingStats` |
-| `pdf_extractor.py` | PDF text extraction | `PDFExtractor` |
-| `vlm_client.py` | VLM API communication | `VLMClient` |
+| `pdf_extractor.py` | VLM & OCR Logic (Self-Healing) | `PDFExtractor` |
+| `vlm_client.py` | LM Studio API & Text Cleanup | `VLMClient` |
 | `config_manager.py` | Configuration management | `ConfigManager` |
-| `resource_checker.py` | Hardware detection | `HardwareResourceChecker` |
-| `constants.py` | Configuration constants | All constants |
-| `exceptions.py` | Custom exceptions | All exception classes |
-| `utils.py` | Utility functions | Various helper functions |
+| `resource_checker.py` | Hardware detection & Tuning | `HardwareResourceChecker` |
 
 ## Module Dependencies
 
 ```
 main.py
-  ├── config_manager.py
-  │     ├── constants.py
-  │     └── exceptions.py
-  │
-  ├── pdf_processor.py
-  │     ├── config_manager.py
-  │     ├── resource_checker.py
-  │     ├── vlm_client.py
-  │     │     ├── constants.py
-  │     │     ├── exceptions.py
-  │     │     └── utils.py
-  │     ├── pdf_extractor.py
-  │     │     ├── constants.py
-  │     │     ├── exceptions.py
-  │     │     └── vlm_client.py
-  │     ├── constants.py
-  │     ├── exceptions.py
-  │     └── utils.py
-  │
-  └── exceptions.py
+  ├── pdf_processor.py  (Orchestrator)
+  │     ├── vlm_client.py       (AI Cleanup)
+  │     ├── pdf_extractor.py    (Extraction + Self-Healing)
+  │     │     ├── vlm_client.py (VLM Querying)
+  │     │     └── fitz          (PyMuPDF - Rendering)
+  │     ├── resource_checker.py (Hardware Info)
+  │     └── config_manager.py
+  └── utils.py
 ```
 
 ## Quick Start Code Examples
 
-### Example 1: Basic Usage
-
-```python
-from config_manager import ConfigManager
-from pdf_processor import PDFProcessingSystem
-
-# Initialize with default config
-config = ConfigManager()
-processor = PDFProcessingSystem(config)
-
-# Setup extractor (traditional OCR)
-processor.setup_extractor(use_vlm=False)
-
-# Process folder
-results = processor.process_folder(
-    folder_path="./my_pdfs",
-    method="traditional"
-)
-
-# Print summary and save
-processor.print_summary()
-processor.save_results(results, output_format="txt")
-```
-
-### Example 2: VLM Processing
+### Example 1: Basic Usage (Traditional OCR)
 
 ```python
 from config_manager import ConfigManager
@@ -78,120 +39,111 @@ from pdf_processor import PDFProcessingSystem
 config = ConfigManager()
 processor = PDFProcessingSystem(config)
 
-# Setup VLM
-if processor.setup_vlm("http://localhost:1234/v1"):
-    processor.setup_extractor(use_vlm=True)
-    
-    # Process with VLM
-    results = processor.process_folder(
-        folder_path="./scanned_docs",
-        method="vlm",
-        max_workers=2
-    )
-    
-    processor.save_results(results, output_format="json")
+# Setup extractor (uses PyMuPDF + PyPDF2)
+processor.setup_extractor(use_vlm=False)
+
+# Process folder
+results = processor.process_folder(
+    folder_path="./my_pdfs",
+    method="traditional"
+)
 ```
 
-### Example 3: Custom Configuration
+### Example 2: VLM Processing with AI Cleanup
 
 ```python
 from config_manager import ConfigManager
 from pdf_processor import PDFProcessingSystem
 
-# Create custom config
-config = ConfigManager()
-config.set('processing.dpi', 300)
-config.set('processing.max_workers', 8)
-config.set('lm_studio.timeout', 60)
+processor = PDFProcessingSystem()
 
-# Save for future use
-config.save_to_file("my_config.json")
-
-# Use config
-processor = PDFProcessingSystem(config)
-processor.setup_extractor(use_vlm=False)
-
-results = processor.process_folder("./pdfs", method="traditional")
+# Connect to LM Studio
+if processor.setup_vlm("http://localhost:1234/v1"):
+    processor.setup_extractor(use_vlm=True)
+    
+    # Process with VLM + Cleanup
+    results = processor.process_folder(
+        folder_path="./scanned_docs",
+        method="vlm",
+        enable_cleanup=True  # Fixes typos/formatting
+    )
 ```
 
-### Example 4: Direct PDF Extraction
+### Example 3: Smart Resume Logic
+
+```python
+# The system automatically tracks processed files in 'output/processed_history.log'
+# If you interrupt this script and run it again, it will skip files 
+# that are already in the history log.
+
+processor.process_folder("./huge_dataset", method="vlm")
+# > Found 1000 files
+# > Skipping 500 already processed files
+# > Processing remaining 500...
+```
+
+### Example 4: Direct PDF Extraction (Custom Scripting)
 
 ```python
 from pathlib import Path
 from pdf_extractor import PDFExtractor
 from vlm_client import VLMClient
 
-# Traditional extraction
-extractor = PDFExtractor(dpi=200)
-text = extractor.extract(Path("document.pdf"), method="traditional")
-print(text)
-
-# VLM extraction
+# Initialize VLM Client
 vlm = VLMClient("http://localhost:1234/v1")
-extractor_vlm = PDFExtractor(vlm_client=vlm, dpi=200)
-text = extractor_vlm.extract(Path("scanned.pdf"), method="vlm")
+
+# Initialize Extractor with Self-Healing enabled by default
+extractor = PDFExtractor(vlm_client=vlm, dpi=200)
+
+# Extract
+text = extractor.extract(Path("invoice.pdf"), method="vlm")
 print(text)
 ```
 
-### Example 5: Hardware Detection
+## Configuration Reference (`config.json`)
 
-```python
-from resource_checker import HardwareResourceChecker
-
-checker = HardwareResourceChecker()
-resources = checker.get_all_resources()
-
-# Display formatted output
-print(checker.format_resources())
-
-# Get optimal workers
-optimal = checker.get_optimal_workers()
-print(f"Recommended workers: {optimal}")
-
-# Access raw data
-print(f"CPU cores: {resources['cpu']['count_logical']}")
-print(f"RAM: {resources['system']['ram_total'] / (1024**3):.2f} GB")
-
-if 'gpus' in resources:
-    for gpu in resources['gpus']:
-        print(f"GPU: {gpu['name']}")
+```json
+{
+  "lm_studio": {
+    "base_url": "http://localhost:1234/v1",
+    "timeout": 300,        // Increased for heavy models (v0.0.3 change)
+    "max_retries": 3,
+    "retry_delay": 2
+  },
+  "processing": {
+    "dpi": 200,            // Base DPI (will auto-downscale on crash)
+    "max_workers": 4,      // Traditional mode only. VLM uses 1 worker.
+    "image_format": "PNG"
+  },
+  "paths": {
+    "output_dir": "output",
+    "log_file": "pdf_processing.log"
+  }
+}
 ```
 
-### Example 6: Error Handling
+## Self-Healing Mechanism (New in 0.0.3)
 
-```python
-from config_manager import ConfigManager
-from pdf_processor import PDFProcessingSystem
-from exceptions import (
-    PDFProcessingError,
-    LMStudioConnectionError,
-    PopperNotFoundError
-)
+The `PDFExtractor` now implements a robust retry loop for VLM processing:
 
-try:
-    config = ConfigManager()
-    processor = PDFProcessingSystem(config)
-    
-    # Try VLM setup
-    if not processor.setup_vlm():
-        print("VLM not available, using traditional")
-        processor.setup_extractor(use_vlm=False)
-    else:
-        processor.setup_extractor(use_vlm=True)
-    
-    results = processor.process_folder("./pdfs", method="vlm")
-    
-except LMStudioConnectionError:
-    print("LM Studio not running. Start LM Studio and try again.")
-    
-except PopperNotFoundError:
-    print("Poppler not installed. Install poppler or use traditional mode.")
-    
-except PDFProcessingError as e:
-    print(f"Processing error: {e}")
-    
-except KeyboardInterrupt:
-    print("Processing interrupted by user")
+1.  **Attempt 1**: Process page at full resolution (e.g., 1024px).
+2.  **IF GPU Crash (`ErrorDeviceLost`)**:
+    *   Log warning.
+    *   **Action**: Resize image to 75% (768px).
+    *   **Retry**: Send smaller image to model.
+3.  **IF Model Stalls/Fails repeatedly**:
+    *   **Action**: Blacklist current model for this page.
+    *   **Retry**: Switch to next available model in LM Studio.
+
+## Exception Hierarchy
+
+```
+Exception
+  └── PDFProcessingError
+        ├── VLMConnectionError   (Server down/unreachable)
+        ├── VLMDeviceLostError   (GPU Crash/OOM - triggers self-healing)
+        ├── InvalidConfigurationError
+        └── FileAccessError
 ```
 
 ## Common Tasks
@@ -220,8 +172,7 @@ results = processor.process_folder("./pdfs", method="traditional", max_workers=2
 ### Task: Use remote LM Studio server
 
 ```python
-config = ConfigManager()
-processor = PDFProcessingSystem(config)
+processor = PDFProcessingSystem()
 
 # Connect to remote server
 processor.setup_vlm("http://192.168.1.100:1234/v1")
@@ -230,24 +181,18 @@ processor.setup_extractor(use_vlm=True)
 results = processor.process_folder("./pdfs", method="vlm")
 ```
 
-### Task: Batch process with progress tracking
+### Task: Process with AI cleanup enabled
 
 ```python
-from pathlib import Path
+processor = PDFProcessingSystem()
+processor.setup_vlm("http://localhost:1234/v1")
+processor.setup_extractor(use_vlm=True)
 
-config = ConfigManager()
-processor = PDFProcessingSystem(config)
-processor.setup_extractor(use_vlm=False)
-
-# Process and watch progress in console
 results = processor.process_folder(
-    folder_path="./large_folder",
-    method="traditional",
-    max_workers=4
+    folder_path="./pdfs",
+    method="vlm",
+    enable_cleanup=True  # Fixes typos and formatting
 )
-
-# Results are automatically displayed every 5 files
-processor.print_summary()
 ```
 
 ### Task: Save results in both formats
@@ -259,118 +204,163 @@ processor.setup_extractor(use_vlm=False)
 results = processor.process_folder("./pdfs", method="traditional")
 
 # Save as text
-processor.save_results(results, output_format="txt", output_path="results.txt")
+processor.save_results(results, output_format="txt")
 
 # Save as JSON
-processor.save_results(results, output_format="json", output_path="results.json")
-```
-
-## Configuration Reference
-
-### config.json Structure
-
-```json
-{
-  "lm_studio": {
-    "base_url": "http://localhost:1234/v1",
-    "timeout": 30,
-    "max_retries": 3,
-    "retry_delay": 2
-  },
-  "processing": {
-    "dpi": 200,
-    "max_workers": 4,
-    "batch_size": 10,
-    "image_format": "PNG"
-  },
-  "paths": {
-    "output_dir": "output",
-    "cache_dir": "cache",
-    "log_file": "pdf_processing.log"
-  },
-  "api": {
-    "max_tokens": 1000,
-    "temperature": 0.1
-  },
-  "security": {
-    "allowed_remote_hosts": ["localhost", "127.0.0.1"],
-    "verify_ssl": true
-  }
-}
-```
-
-### Environment Variables
-
-```bash
-# Override config.json settings
-export LM_STUDIO_URL="http://localhost:1234/v1"
-export LM_STUDIO_TIMEOUT=60
-export PDF_DPI=300
-export MAX_WORKERS=8
-export OUTPUT_DIR="./my_output"
-export LOG_FILE="my_app.log"
+processor.save_results(results, output_format="json")
 ```
 
 ## Constants Reference
 
-### From constants.py
+### From `constants.py`
 
 ```python
+# Status constants
+STATUS_NO_TEXT = "No text extracted"
+STATUS_ERROR = "Processing error"
+STATUS_STOPPED = "Processing stopped"
+
 # Image settings
-DEFAULT_DPI = 200          # 72-600 range
-IMAGE_FORMAT = "PNG"       # PNG, JPEG, etc.
-
-# API settings
-DEFAULT_TIMEOUT = 30       # seconds
-DEFAULT_MAX_TOKENS = 1000
-DEFAULT_TEMPERATURE = 0.1
-API_RETRY_ATTEMPTS = 3
-API_RETRY_DELAY = 2        # seconds
-
-# Threading
-DEFAULT_MAX_WORKERS = 4
-MIN_WORKERS = 1
-MAX_WORKERS = 16
+DEFAULT_DPI = 200
+IMAGE_FORMAT = "PNG"
+VLM_MAX_DIMENSION = 1024  # Starting resolution for VLM
 
 # Processing
-BATCH_SIZE = 10
 PROGRESS_UPDATE_INTERVAL = 5  # Show progress every N files
+HISTORY_LOG_FILE = "processed_files.log"
 
-# Status messages
-STATUS_STOPPED = "[STOPPED]"
-STATUS_NO_TEXT = "[NO TEXT EXTRACTED]"
-STATUS_ERROR = "[ERROR]"
-```
+# VLM Model Priority (tried in order)
+VLM_MODEL_PRIORITY_LIST = [
+    "qwen/qwen3-vl-8b",
+    "qwen3-vl-8b",
+    "allenai/olmocr-2-7b",
+    "olmocr-2-7b",
+    "llava-1.5",
+    "llava-next",
+    "qwen-vl",
+    "phi3-vision"
+]
 
-## Exception Hierarchy
-
-```
-Exception
-  └── PDFProcessingError (base)
-        ├── PopperNotFoundError
-        ├── LMStudioConnectionError
-        ├── VLMProcessingError
-        ├── InvalidConfigurationError
-        ├── InvalidPathError
-        └── RemoteServerError
+# Extraction methods
+EXTRACTION_METHODS = ["traditional", "vlm"]
 ```
 
 ## Utility Functions Reference
 
-### From utils.py
+### From `utils.py`
 
 ```python
 # Path validation
 validate_folder_path(path: str) -> Path
-validate_url(url: str, allowed_hosts: List[str]) -> bool
+  # Validates and normalizes folder path
+  # Raises: FileNotFoundError, PermissionError
+
+get_pdf_files(folder: Path) -> List[Path]
+  # Get all PDF files in folder (recursive)
+  # Returns sorted list for consistent processing
+
+# Directory operations
+ensure_directory(path: Union[str, Path]) -> Path
+  # Creates directory if needed, validates write access
+  # Raises: OSError, PermissionError
 
 # File operations
-ensure_directory(path: str) -> Path
-get_pdf_files(folder_path: Path) -> List[Path]
 sanitize_filename(filename: str) -> str
+  # Removes unsafe characters from filenames
+  # Replaces invalid chars with underscores
 
 # Formatting
-format_size(bytes_size: int) -> str
+format_bytes(bytes_value: int) -> str
+  # Converts bytes to human-readable format (KB, MB, GB)
+
+# URL validation
+is_url_valid(url: str, whitelist: Optional[List[str]]) -> bool
+  # Validates URL format and checks against whitelist
+```
+
+## API Reference
+
+### PDFProcessingSystem
+
+```python
+class PDFProcessingSystem:
+    def __init__(self, config: Optional[ConfigManager] = None)
+    
+    def setup_vlm(self, base_url: Optional[str] = None) -> bool
+        # Returns True if connection successful
+    
+    def setup_extractor(self, use_vlm: bool = False)
+    
+    def process_folder(
+        self,
+        folder_path: str,
+        method: str = "traditional",
+        max_workers: Optional[int] = None,
+        enable_cleanup: bool = False
+    ) -> Dict[str, str]
+        # Returns: {filename: extracted_text}
+    
+    def print_summary()
+        # Prints processing statistics
+    
+    def save_results(
+        self,
+        results: Dict[str, str],
+        output_format: str = "txt",
+        output_path: Optional[str] = None
+    )
+```
+
+### PDFExtractor
+
+```python
+class PDFExtractor:
+    def __init__(
+        self,
+        vlm_client: Optional[VLMClient] = None,
+        dpi: int = DEFAULT_DPI,
+        stop_callback: Optional[callable] = None
+    )
+    
+    def extract(self, pdf_path: Path, method: str = "traditional") -> str
+        # Main extraction method
+    
+    def extract_traditional(self, pdf_path: Path) -> str
+        # PyPDF2-based extraction
+    
+    def extract_with_vlm(self, pdf_path: Path) -> str
+        # VLM-based extraction with self-healing
+```
+
+### VLMClient
+
+```python
+class VLMClient:
+    def __init__(
+        self,
+        base_url: str,
+        timeout: int = 30,
+        max_retries: int = 3,
+        retry_delay: float = 2.0,
+        verify_ssl: bool = True,
+        stop_callback: Optional[callable] = None
+    )
+    
+    def test_connection() -> bool
+        # Test VLM server availability
+    
+    def extract_text_from_image(
+        self,
+        image_b64: str,
+        excluded_models: Optional[list] = None
+    ) -> str
+        # Extract text from base64 image
+    
+    def cleanup_text(self, text: str) -> str
+        # AI-powered text cleanup (streaming)
+    
+    def get_available_models() -> list
+        # Get list of loaded models from server
 ```
 
 ## Testing Commands
@@ -384,44 +374,32 @@ python -c "from config_manager import ConfigManager; print(ConfigManager())"
 python -c "from resource_checker import HardwareResourceChecker; HardwareResourceChecker().get_all_resources()"
 python -c "from vlm_client import VLMClient; VLMClient('http://localhost:1234/v1').test_connection()"
 
-# Run with custom config
-python main.py --config my_config.json  # If you add argparse support
-
 # Check dependencies
-pip list | grep -E "PyPDF2|pdf2image|openai|psutil"
+pip list | grep -E "PyPDF2|PyMuPDF|psutil|requests|Pillow"
+
+# Verify PyMuPDF installation
+python -c "import fitz; print(f'PyMuPDF version: {fitz.version}')"
 ```
 
-## Troubleshooting Quick Fixes
+## Troubleshooting
 
-### Import Error
-```bash
-pip install -r requirements.txt
-```
+### "System tests failed"
+*   **Fix**: Run `pip install pymupdf requests`. Poppler is **NOT** required anymore.
 
-### Poppler Not Found
-```bash
-# Windows: Download and add to PATH
-# Linux: sudo apt install poppler-utils
-# macOS: brew install poppler
-```
+### "VLM processing is slow"
+*   **Fix**: This is normal for heavy models. Ensure `lm_studio.timeout` is set to `300` or more in `config.json`.
 
-### LM Studio Connection Failed
-```bash
-# Check if server is running
-curl http://localhost:1234/v1/models
+### "GPU runs out of memory"
+*   **Fix**: Use the adaptive downscaling feature. If it still crashes, manually lower `processing.dpi` to `150` in config.
 
-# Start LM Studio and load a VLM model
-```
+### Import Error: "No module named 'fitz'"
+*   **Fix**: Install PyMuPDF: `pip install pymupdf`
 
-### Out of Memory
-```python
-config.set('processing.dpi', 150)  # Lower DPI
-config.set('processing.max_workers', 2)  # Fewer workers
-```
+### "Permission denied" when saving results
+*   **Fix**: Check write permissions on `output/` directory. On Linux: `chmod +w output/`
 
-### Permission Denied
-```bash
-# Windows: Run as Administrator
-# Linux: chmod +x run.sh
-# Check file permissions: ls -la
-```
+### VLM returns empty text
+*   **Fix**: 
+    1. Check if model is vision-capable (not text-only)
+    2. Verify model is loaded in LM Studio
+    3. Check `lm_studio.log` for errors

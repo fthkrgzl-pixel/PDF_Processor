@@ -2,14 +2,98 @@
 
 All notable changes to the PDF Processing System will be documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/0.0.1/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v0.0.2.html).
 
-## [2.0.0] - 2025-01-XX
+## [0.0.3] - 2025-12-21
+
+### 🚀 New Features
+
+**AI Text Cleanup:**
+- **Real-time Cleaning**: Optionally cleans extracted text immediately after processing each file using an LLM.
+- **Streaming Support**: Uses HTTP streaming to prevent timeouts on long documents, ensuring reliable processing for large files.
+- **Hybrid Persona**: Optimized "Professional Academic Editor" prompt that fixes typos and formatting without altering content or adding conversational filler.
+- **Encoding Fix**: Forced UTF-8 decoding during streaming to prevent mojibake (e.g., `Ã©` -> `é`) artifacts on Windows.
+
+**Hardware Resilience (Self-Healing):**
+- **Adaptive Downscaling**: Automatically reduces image resolution (1024px -> 768px -> 576px) if the GPU crashes (`ErrorDeviceLost`) during VLM extraction.
+- **Model Auto-Fallback**: If a prioritized model (e.g., `olmocr`) crashes repeatedly even after downscaling, the system automatically blacklists it for that page and retries with the next best model (e.g., `qwen`) to ensure completion.
+- **Universal Model Support**: "Hardware Agnostic" design allows using heavy models on smaller GPUs with graceful degradation.
+
+**Process Control:**
+- **Smart Resume**: Automatically skips files that have already been processed (tracked in `processed_files.log`), allowing seamlessly resuming interrupted jobs.
+- **Incremental Saving**: Saves each file's result immediately to disk (`filename.txt`) instead of waiting for the entire batch to finish.
+- **Partial Result Saving**: Extracted text is now saved even if the user interrupts processing with `Ctrl+C`.
+- **Graceful Shutdown**: Improved signal handling ensures all threads clean up properly on exit.
+
+### 🛠️ Changes
+
+**Core Engine:**
+- **PyMuPDF Migration**: Replaced `pdf2image` (Poppler) with `fitz` (PyMuPDF) for faster, built-in PDF rendering. No external binary installation is required anymore.
+- **Leaner Dependencies**: Removed `openai` and `urllib3` from `requirements.txt` (now using lightweight raw `requests`).
+- **Config Overlay**: Fixed `config.json` loading to correctly override default constants.
+
+**Scripts & Tests:**
+- **Simplified Setup**: `run.sh` and `run.bat` no longer check for Poppler binaries.
+- **Standardized Tests**: `test_system.py` updated to check for `fitz` and removed obsolete Poppler tests.
+- **Model Listing**: `test_system.py` now lists all available model IDs from local LM Studio server.
+
+### 🐛 Fixed
+
+- **GPU Crash Loop**: Fixed logic where `vlm_client` would retry the exact same failing request on `DeviceLost` instead of triggering fallback.
+- **Character Encoding**: Fixed Windows-1252 artifacts in saved text files by enforcing UTF-8 encoding on write.
+- **Import Errors**: Fixed missing `time` module import in extraction logic that caused crashes during retry.
+- **Timeout Management**: Increased default VLM timeout to 300s to accommodate heavy model processing time.
+
+### 📂 File Structure (v0.0.3)
+
+```
+# Core System
+main.py                  # Entry Point
+pdf_processor.py         # Orchestration Engine
+pdf_extractor.py         # Extraction Logic
+vlm_client.py            # VLM Client
+config_manager.py        # Config Loader
+resource_checker.py      # Hardware Detection
+constants.py             # System Constants
+exceptions.py            # Error Definitions
+utils.py                 # Common Utilities
+
+# Configuration & Scripts
+config.json              # Config File
+requirements.txt         # Dependencies
+run.bat                  # Windows Launcher
+run.sh                   # Unix Launcher
+test_system.py           # Diagnostic Tool
+
+# Artifacts
+output/                  # Results Directory
+*.log                    # System Logs
+```
+
+### ⬆️ Upgrading from v0.0.2
+
+No breaking configuration changes, but dependency updates are required.
+
+1.  **Update Python Packages**:
+    ```bash
+    pip install -r requirements.txt
+    ```
+    *(This installs `pymupdf` and removes `openai`/`pdf2image`)*
+
+2.  **System Cleanup (Optional)**:
+    - You can safely uninstall **Poppler**. It is no longer used.
+    - `run.sh` / `run.bat` have been updated to reflect this.
+
+3.  **Config**: check `config.json`. Recommended `vlm_timeout` is now **300** (was 30).
+
+---
+
+## [0.0.2] - 2025-12-XX
 
 ### 🎉 Major Rewrite
 
-Complete rewrite of the PDF processing system with production-ready architecture.
+Complete architectural overhaul of the system to make it production-ready, modular, and robust.
 
 ### ✨ Added
 
@@ -113,11 +197,22 @@ Complete rewrite of the PDF processing system with production-ready architecture
 - SSL verification by default
 - Path traversal protection
 
+### Migration Guide: v0.0.1 → v0.0.2
+
+**Configuration Changes:**
+- Moved from hardcoded variables to `config.json`.
+
+**API Changes:**
+- Moved from functions to `PDFProcessingSystem` class.
+
+**Installation Changes:**
+- Moved from manual `pip install` to automated `run.bat` / `run.sh` scripts.
+
 ---
 
-## [1.0.0] - 2025-01-XX (Original Version)
+## [0.0.1] - 2025-11-XX (Original Version)
 
-### Initial Release
+### 🐣 Initial Release
 
 **Features:**
 - Basic PDF text extraction with PyPDF2
@@ -139,111 +234,7 @@ Complete rewrite of the PDF processing system with production-ready architecture
 
 ---
 
-## Migration Guide: v1.0 → v2.0
-
-### Configuration Changes
-
-**Old (v1.0):** Hardcoded values
-```python
-dpi = 200
-max_workers = 1
-base_url = "http://localhost:1234/v1"
-```
-
-**New (v2.0):** Configuration file
-```json
-{
-  "processing": {
-    "dpi": 200,
-    "max_workers": 4
-  },
-  "lm_studio": {
-    "base_url": "http://localhost:1234/v1"
-  }
-}
-```
-
-### API Changes
-
-**Old (v1.0):**
-```python
-processor = PDFProcessingSystem()
-results = processor.process_pdf_folder(
-    folder_path="./pdfs",
-    use_local_vlm=True
-)
-```
-
-**New (v2.0):**
-```python
-config = ConfigManager()
-processor = PDFProcessingSystem(config)
-processor.setup_vlm()
-processor.setup_extractor(use_vlm=True)
-results = processor.process_folder(
-    folder_path="./pdfs",
-    method="vlm"
-)
-```
-
-### File Structure Changes
-
-**Old (v1.0):**
-```
-main.py (3000+ lines)
-MultiVendor_Resource_Checker.py
-```
-
-**New (v2.0):**
-```
-main.py                  # Entry point (~200 lines)
-pdf_processor.py         # Core system
-pdf_extractor.py         # Extraction logic
-vlm_client.py           # VLM API client
-config_manager.py       # Configuration
-resource_checker.py     # Hardware detection
-constants.py            # Constants
-exceptions.py           # Custom exceptions
-utils.py                # Utilities
-config.json             # Configuration file
-```
-
-### Installation Changes
-
-**Old (v1.0):** Manual dependency installation
-
-**New (v2.0):** Automated setup scripts
-```bash
-# Windows
-run.bat
-
-# Linux/macOS
-chmod +x run.sh
-./run.sh
-```
-
----
-
-## Roadmap
-
-### [2.1.0] - Planned
-
-**Features:**
-- Web interface (FastAPI)
-- REST API for remote processing
-- Database support for result storage
-- Document comparison tool
-- OCR quality assessment
-- Multiple VLM provider support
-
-**Improvements:**
-- Streaming processing for large PDFs
-- Incremental results saving
-- Resume interrupted processing
-- Better caching system
-- Performance profiling tools
-
-### [2.2.0] - Future
+## [0.0.4] - 2025-12-XX (Future Roadmap)
 
 **Features:**
 - Docker containerization

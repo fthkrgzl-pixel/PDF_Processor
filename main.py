@@ -31,7 +31,7 @@ def print_banner():
     banner = """
     ╔══════════════════════════════════════════════════════════╗
     ║                                                          ║
-    ║           PDF PROCESSING SYSTEM v2.0                     ║
+    ║           PDF PROCESSING SYSTEM v0.0.3                   ║
     ║                                                          ║
     ║     Advanced text extraction with VLM support            ║
     ║                                                          ║
@@ -77,7 +77,7 @@ def choose_extraction_method() -> str:
         return "traditional"
 
 def get_vlm_url(default_url: str) -> str:
-    """Get VLM server URL from user"""
+    """Get VLM server URL from user with validation and auto-correction"""
     print("\n" + "=" * 60)
     print("VLM CONFIGURATION")
     print("=" * 60)
@@ -88,6 +88,19 @@ def get_vlm_url(default_url: str) -> str:
     print()
     
     url = get_user_input_safe("Server URL", default_url)
+    
+    # Auto-correct common mistakes
+    if not url:
+        return default_url
+    
+    # If user types 'localhost', 'local', or '127.0.0.1', auto-convert to correct format
+    if url.lower() == 'localhost' or url.lower() == 'local':
+        url = "http://localhost:1234/v1"
+        print(f"✓ Auto-corrected to: {url}")
+    elif url.lower() == '127.0.0.1':
+        url = "http://127.0.0.1:1234/v1"
+        print(f"✓ Auto-corrected to: {url}")
+        
     return url
 
 def confirm_action(prompt: str, default: bool = True) -> bool:
@@ -145,14 +158,18 @@ def main():
             vlm_url = get_vlm_url(default_url)
             
             print("\nConnecting to VLM server...")
-            if not processor.setup_vlm(vlm_url):
+            connection_result = processor.setup_vlm(vlm_url)
+            if not connection_result:
+                logger.warning("Failed to connect to VLM server")
                 print("\n⚠ WARNING: Failed to connect to VLM server")
                 print("Falling back to traditional extraction")
                 method = "traditional"
+            else:
+                logger.info("VLM client connected successfully")
         
         # Setup extractor
         processor.setup_extractor(use_vlm=(method == "vlm"))
-        
+           
         # Confirm before processing
         print("\n" + "=" * 60)
         print("READY TO PROCESS")
@@ -168,6 +185,11 @@ def main():
             print("Processing cancelled")
             return
         
+        # Optional AI Cleanup (ask once)
+        enable_cleanup = False
+        if method == "vlm":
+            enable_cleanup = confirm_action("Do you want to clean up results using AI? (Recommended)", False)
+
         # Process folder
         print("\n" + "=" * 60)
         print("PROCESSING")
@@ -175,7 +197,8 @@ def main():
         
         results = processor.process_folder(
             folder_path=folder_path,
-            method=method
+            method=method,
+            enable_cleanup=enable_cleanup
         )
         
         # Print summary

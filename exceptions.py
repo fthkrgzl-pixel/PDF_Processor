@@ -6,35 +6,22 @@ class PDFProcessingError(Exception):
     """Base exception for PDF processing errors"""
     pass
 
-class PopperNotFoundError(PDFProcessingError):
-    """Raised when Poppler binaries are not found"""
-    def __init__(self, message=None):
-        if message is None:
-            message = (
-                "Poppler not found. Please install poppler binaries:\n"
-                "Windows: https://blog.alivate.com.au/poppler-windows/\n"
-                "Linux: sudo apt install poppler-utils\n"
-                "macOS: brew install poppler\n\n"
-                "After installation, restart your terminal."
-            )
-        super().__init__(message)
 
-class LMStudioConnectionError(PDFProcessingError):
-    """Raised when connection to LM Studio fails"""
+
+class VLMConnectionError(PDFProcessingError):
+    """Exception raised when VLM server connection fails"""
+    def __init__(self, url: str):
+        super().__init__(f"Failed to connect to VLM server at {url}")
+
+class VLMDeviceLostError(VLMConnectionError):
+    """Exception raised when VLM server reports DeviceLost (GPU crash/timeout)"""
+    def __init__(self, message: str = "Device lost"):
+        super(PDFProcessingError, self).__init__(f"VLM Server Error: {message}")
+
+class InvalidConfigError(PDFProcessingError):
+    """Exception raised when configuration is invalid"""
     pass
 
-class VLMProcessingError(PDFProcessingError):
-    """Raised when VLM processing fails"""
-    pass
-
-class InvalidConfigurationError(PDFProcessingError):
-    """Raised when configuration is invalid"""
-    pass
-
-class InvalidPathError(PDFProcessingError):
-    """Raised when provided path is invalid"""
-    pass
-
-class RemoteServerError(PDFProcessingError):
-    """Raised when remote server operations fail"""
+class ResourceDetectionError(PDFProcessingError):
+    """Exception raised when hardware resource detection fails"""
     pass

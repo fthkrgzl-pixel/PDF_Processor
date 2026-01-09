@@ -19,12 +19,7 @@ echo    - Download from: https://lmstudio.ai/
 echo    - Load a Vision-Language Model (e.g., llava, bakllava)
 echo    - Start the Local Server on port 1234
 echo.
-echo 2. Poppler installed and added to PATH
-echo    - Download from: https://blog.alivate.com.au/poppler-windows/
-echo    - Extract and add 'bin' folder to Windows PATH
-echo    - Restart terminal after adding to PATH
-echo.
-echo 3. (Optional) Tesseract OCR for fallback processing
+echo 2. (Optional) Tesseract OCR for fallback processing
 echo    - Download from: https://github.com/tesseract-ocr/tesseract/releases
 echo    - Install and add to PATH
 echo.
@@ -42,6 +37,15 @@ echo Tip: Press Ctrl+C at any time to gracefully stop processing
 echo.
 echo ========================================
 echo.
+echo Running system diagnostics...
+python test_system.py
+if %errorlevel% neq 0 (
+    echo.
+    echo [WARN] System tests failed!
+    set /p "continue=Do you want to continue anyway? (y/n) "
+    if /i "%continue%" neq "y" exit /b 1
+)
+
 python main.py
 
 echo.

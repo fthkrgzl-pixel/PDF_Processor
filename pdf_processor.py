@@ -3,6 +3,8 @@ Main PDF processing system with parallel processing and graceful shutdown
 """
 
 import signal
+import sys
+import os
 import threading
 import time
 import logging
@@ -19,6 +21,15 @@ from resource_checker import HardwareResourceChecker
 from vlm_client import VLMClient
 from pdf_extractor import PDFExtractor
 from utils import validate_folder_path, get_pdf_files, ensure_directory
+
+_processor_instance: Optional["PDFProcessingSystem"] = None
+_last_sigint_time = 0.0
+_PANIC_INTERVAL = 1.0  # seconds
+
+def get_history_path(config: ConfigManager) -> Path:
+    """Get path to history log file"""
+    output_dir = Path(config.get('paths.output_dir'))
+    return output_dir / HISTORY_LOG_FILE
 
 logger = logging.getLogger(__name__)
 
@@ -87,7 +98,8 @@ class PDFProcessingSystem:
                 timeout=self.config.get('lm_studio.timeout'),
                 max_retries=self.config.get('lm_studio.max_retries'),
                 retry_delay=self.config.get('lm_studio.retry_delay'),
-                verify_ssl=self.config.get('security.verify_ssl')
+                verify_ssl=self.config.get('security.verify_ssl'),
+                stop_callback=self.is_stop_requested
             )
             
             # Test connection
@@ -118,7 +130,8 @@ class PDFProcessingSystem:
         
         self.extractor = PDFExtractor(
             vlm_client=self.vlm_client if use_vlm else None,
-            dpi=dpi
+            dpi=dpi,
+            stop_callback=self.is_stop_requested
         )
         
         logger.info(f"Extractor configured (VLM: {use_vlm}, DPI: {dpi})")
@@ -142,7 +155,8 @@ class PDFProcessingSystem:
     def process_single_pdf(
         self,
         pdf_path: Path,
-        method: str = "traditional"
+        method: str = "traditional",
+        enable_cleanup: bool = False
     ) -> tuple[str, str]:
         """
         Process a single PDF file
@@ -160,6 +174,14 @@ class PDFProcessingSystem:
         try:
             logger.info(f"Processing: {pdf_path.name}")
             text = self.extractor.extract(pdf_path, method)
+            
+            # AI Cleanup (if enabled and text is valid)
+            if enable_cleanup and self.vlm_client and text not in [STATUS_ERROR, STATUS_NO_TEXT, STATUS_STOPPED]:
+                # Don't clean if it's a partial result (might confuse model or lose footer)
+                if "[PARTIAL RESULTS" not in text:
+                    logger.info(f"Cleaning up extracted text for {pdf_path.name}")
+                    text = self.vlm_client.cleanup_text(text)
+            
             return pdf_path.name, text
             
         except Exception as e:
@@ -172,7 +194,8 @@ class PDFProcessingSystem:
         self,
         folder_path: str,
         method: str = "traditional",
-        max_workers: Optional[int] = None
+        max_workers: Optional[int] = None,
+        enable_cleanup: bool = False
     ) -> Dict[str, str]:
         """
         Process all PDFs in a folder
@@ -182,6 +205,7 @@ class PDFProcessingSystem:
             method: Extraction method ('traditional' or 'vlm')
             max_workers: Number of parallel workers (auto-detect if None)
             
+        Returns:
         Returns:
             Dictionary mapping filenames to extracted text
         """
@@ -193,17 +217,46 @@ class PDFProcessingSystem:
         # Validate folder
         try:
             folder = validate_folder_path(folder_path)
+            output_dir = ensure_directory(self.config.get('paths.output_dir'))
         except Exception as e:
-            logger.error(f"Invalid folder path: {e}")
+            logger.error(f"Invalid folder path or output dir: {e}")
             raise
         
-        # Get PDF files
-        pdf_files = get_pdf_files(folder)
-        self.stats.total_files = len(pdf_files)
+        # Load history
+        history_path = get_history_path(self.config)
+        processed_history = set()
+        if history_path.exists():
+            try:
+                with open(history_path, 'r', encoding='utf-8') as f:
+                    processed_history = {line.strip() for line in f if line.strip()}
+                logger.info(f"Loaded history: {len(processed_history)} files already processed")
+            except Exception as e:
+                logger.warning(f"Failed to load history: {e}")
+
+        # Get PDF files and filter
+        all_pdf_files = get_pdf_files(folder)
+        pdf_files = []
+        skipped_count = 0
         
+        for p in all_pdf_files:
+            if p.name in processed_history:
+                skipped_count += 1
+            else:
+                pdf_files.append(p)
+                
+        self.stats.total_files = len(all_pdf_files)
+        self.stats.skipped_files = skipped_count
+        
+        if skipped_count > 0:
+            logger.info(f"Skipping {skipped_count} already processed files")
+
         if not pdf_files:
+            if skipped_count > 0:
+                print(f"All {len(all_pdf_files)} files have already been processed! ✅")
+                return {}
             logger.warning(f"No PDF files found in {folder_path}")
             return {}
+
         
         logger.info(f"Found {len(pdf_files)} PDF files to process")
         
@@ -224,12 +277,23 @@ class PDFProcessingSystem:
         # Process PDFs
         results = {}
         
+        # ALWAYS use 1 worker for VLM to avoid overloading the server/GPU
+        # ALWAYS use 1 worker for VLM to avoid overloading the server/GPU
+        if method == "vlm":
+            max_workers = 1
+            logger.info("VLM extraction: Forced single worker mode")
+        
+        # Prepare history logging
+        history_file = open(history_path, 'a', encoding='utf-8', buffering=1) # Line-buffered
+
+        
         try:
             with ThreadPoolExecutor(max_workers=max_workers) as executor:
+
                 # Submit all tasks
                 future_to_file = {
                     executor.submit(
-                        self.process_single_pdf, pdf_file, method
+                        self.process_single_pdf, pdf_file, method, enable_cleanup
                     ): pdf_file
                     for pdf_file in pdf_files
                 }
@@ -271,9 +335,28 @@ class PDFProcessingSystem:
                         logger.error(f"Unexpected error processing {pdf_file.name}: {e}")
                         self.stats.failed_files += 1
                         
+                    # Save individual result immediately
+                    if filename and text and text not in [STATUS_ERROR, STATUS_STOPPED]:
+                        try:
+                            # Save text file
+                            txt_path = output_dir / f"{Path(filename).stem}.txt"
+                            with open(txt_path, 'w', encoding='utf-8') as f:
+                                f.write(text)
+                            
+                            # Update history
+                            history_file.write(f"{filename}\n")
+                            history_file.flush()
+                            logger.info(f"Saved incremental result: {filename}")
+                            
+                        except Exception as e:
+                            logger.error(f"Failed to save incremental result for {filename}: {e}")
+
         except KeyboardInterrupt:
             logger.info("Interrupted by user")
             self.request_stop()
+        finally:
+            if history_file:
+                history_file.close()
         
         self.stats.end_time = datetime.now()
         
@@ -347,18 +430,42 @@ class PDFProcessingSystem:
 
 # Global instance for signal handler
 _processor_instance: Optional[PDFProcessingSystem] = None
+_last_sigint_time = 0
+
 
 def signal_handler(sig, frame):
-    """Handle Ctrl+C signal for graceful shutdown"""
-    global _processor_instance
-    if _processor_instance:
-        _processor_instance.request_stop()
-    else:
-        print("\nInterrupted by user")
-        exit(1)
+    """
+    Clean signal handler:
+    - First Ctrl+C → graceful shutdown
+    - Second Ctrl+C within PANIC_INTERVAL → hard exit
+    """
+    global _last_sigint_time
+
+    now = time.time()
+
+    if sig == signal.SIGINT:
+        # Double Ctrl+C → panic kill
+        if now - _last_sigint_time < _PANIC_INTERVAL:
+            print("\n\n🚨 PANIC KILL: Forced termination")
+            os._exit(1)  # ONLY place this is allowed
+
+        _last_sigint_time = now
+        print("\n⏳ Graceful shutdown requested (press Ctrl+C again to force)")
+
+        if _processor_instance:
+            _processor_instance.request_stop()
+        else:
+            sys.exit(0)
+
+    # Windows Ctrl+Break → immediate panic
+    elif hasattr(signal, "SIGBREAK") and sig == signal.SIGBREAK:
+        print("\n\n🚨 PANIC KILL (Ctrl+Break)")
+        os._exit(1)
+
 
 def setup_signal_handler(processor: PDFProcessingSystem):
-    """Setup signal handler for processor"""
+    """Setup signal handlers for processor"""
     global _processor_instance
     _processor_instance = processor
     signal.signal(signal.SIGINT, signal_handler)
+    signal.signal(signal.SIGBREAK, signal_handler)

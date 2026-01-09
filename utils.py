@@ -3,132 +3,91 @@ Utility functions for PDF Processing System
 """
 
 import os
-import ipaddress
+import re
 from pathlib import Path
-from typing import Optional, List
-from urllib.parse import urlparse
-import logging
+from typing import List, Union
 
-from exceptions import InvalidPathError, InvalidConfigurationError
 
-logger = logging.getLogger(__name__)
-
-def validate_folder_path(path: str) -> Path:
+def validate_folder_path(folder_path: str) -> Path:
     """
-    Validate and resolve folder path
+    Validate and normalize folder path
     
     Args:
-        path: Folder path to validate
+        folder_path: String path to folder
         
     Returns:
-        Resolved Path object
+        Path object of validated folder
         
     Raises:
-        InvalidPathError: If path is invalid
+        FileNotFoundError: If folder doesn't exist
+        PermissionError: If folder is not accessible
     """
-    if not path or not isinstance(path, str):
-        raise InvalidPathError("Path must be a non-empty string")
-    
-    path_obj = Path(path)
-    
-    if not path_obj.exists():
-        raise InvalidPathError(f"Path does not exist: {path}")
-    
-    if not path_obj.is_dir():
-        raise InvalidPathError(f"Not a directory: {path}")
-    
-    return path_obj.resolve()
+    try:
+        path = Path(folder_path).resolve()
+        if not path.exists():
+            raise FileNotFoundError(f"Folder does not exist: {folder_path}")
+        if not path.is_dir():
+            raise NotADirectoryError(f"Path is not a directory: {folder_path}")
+        if not os.access(path, os.R_OK):
+            raise PermissionError(f"No read access to folder: {folder_path}")
+        return path
+    except Exception as e:
+        raise FileNotFoundError(f"Invalid folder path '{folder_path}': {e}")
 
-def validate_url(url: str, allowed_hosts: Optional[List[str]] = None) -> bool:
+
+def get_pdf_files(folder: Path) -> List[Path]:
     """
-    Validate URL format and check against whitelist
+    Get all PDF files in a folder (recursive)
     
     Args:
-        url: URL to validate
-        allowed_hosts: List of allowed hosts/CIDR ranges
+        folder: Path object of folder to search
         
     Returns:
-        True if valid
-        
-    Raises:
-        InvalidConfigurationError: If URL is invalid
+        List of Path objects for PDF files
     """
-    if not url or not isinstance(url, str):
-        raise InvalidConfigurationError("URL must be a non-empty string")
+    pdf_files = []
     
-    if not url.startswith(('http://', 'https://')):
-        raise InvalidConfigurationError(
-            f"Invalid URL format: {url}. Must start with http:// or https://"
-        )
+    # Search recursively for .pdf files
+    for file_path in folder.rglob("*.pdf"):
+        if file_path.is_file():
+            pdf_files.append(file_path)
     
-    parsed = urlparse(url)
-    
-    if not parsed.netloc:
-        raise InvalidConfigurationError(f"Invalid URL: {url}")
-    
-    # Check against whitelist if provided
-    if allowed_hosts:
-        hostname = parsed.hostname
-        if not hostname:
-            raise InvalidConfigurationError(f"Cannot extract hostname from URL: {url}")
-        
-        allowed = False
-        for allowed_host in allowed_hosts:
-            # Check if it's a CIDR range
-            if '/' in allowed_host:
-                try:
-                    network = ipaddress.ip_network(allowed_host, strict=False)
-                    ip = ipaddress.ip_address(hostname)
-                    if ip in network:
-                        allowed = True
-                        break
-                except ValueError:
-                    continue
-            # Direct hostname match
-            elif hostname == allowed_host or hostname.endswith(f'.{allowed_host}'):
-                allowed = True
-                break
-        
-        if not allowed:
-            raise InvalidConfigurationError(
-                f"Host {hostname} not in allowed list: {allowed_hosts}"
-            )
-    
-    return True
+    return sorted(pdf_files)  # Sort for consistent processing order
 
-def ensure_directory(path: str) -> Path:
+
+def ensure_directory(path: Union[str, Path]) -> Path:
     """
-    Ensure directory exists, create if not
+    Ensure directory exists and is writable
     
     Args:
-        path: Directory path
+        path: Path to directory
         
     Returns:
-        Path object
+        Path object of created/validated directory
     """
-    path_obj = Path(path)
-    path_obj.mkdir(parents=True, exist_ok=True)
-    return path_obj
+    path = Path(path)
+    try:
+        if not path.exists():
+            path.mkdir(parents=True, exist_ok=True)
+        elif not path.is_dir():
+            raise NotADirectoryError(f"Path exists but is not a directory: {path}")
+        
+        # Test write access
+        test_file = path / "._test_write"
+        try:
+            test_file.touch()
+            test_file.unlink()
+        except PermissionError:
+            raise PermissionError(f"No write access to directory: {path}")
+        
+        return path
+    except Exception as e:
+        raise OSError(f"Failed to ensure directory '{path}': {e}")
 
-def format_size(bytes_size: int) -> str:
-    """
-    Format bytes to human-readable size
-    
-    Args:
-        bytes_size: Size in bytes
-        
-    Returns:
-        Formatted string (e.g., "1.5 GB")
-    """
-    for unit in ['B', 'KB', 'MB', 'GB', 'TB']:
-        if bytes_size < 1024.0:
-            return f"{bytes_size:.2f} {unit}"
-        bytes_size /= 1024.0
-    return f"{bytes_size:.2f} PB"
 
 def sanitize_filename(filename: str) -> str:
     """
-    Sanitize filename for safe file system operations
+    Sanitize filename to remove unsafe characters
     
     Args:
         filename: Original filename
@@ -136,31 +95,73 @@ def sanitize_filename(filename: str) -> str:
     Returns:
         Sanitized filename
     """
-    # Remove or replace invalid characters
-    invalid_chars = '<>:"/\\|?*'
-    for char in invalid_chars:
-        filename = filename.replace(char, '_')
+    # Remove or replace invalid characters for filesystems
+    # Keep alphanumeric, spaces, underscores, hyphens, and dots
+    sanitized = re.sub(r'[<>:"|?*]', '_', filename)
+    # Remove leading/trailing whitespace and dots
+    sanitized = sanitized.strip().strip('.')
     
-    # Limit length
-    max_length = 255
-    if len(filename) > max_length:
-        name, ext = os.path.splitext(filename)
-        name = name[:max_length - len(ext)]
-        filename = name + ext
+    # Ensure not empty
+    if not sanitized:
+        sanitized = "unnamed_file"
     
-    return filename
+    return sanitized
 
-def get_pdf_files(folder_path: Path) -> List[Path]:
+
+def format_bytes(bytes_value: int) -> str:
     """
-    Get all PDF files from a folder
+    Format bytes into human readable format (KB, MB, GB)
     
     Args:
-        folder_path: Path to folder
+        bytes_value: Number of bytes
         
     Returns:
-        List of PDF file paths
+        Human readable string
     """
-    return sorted([
-        file for file in folder_path.iterdir() 
-        if file.suffix.lower() == '.pdf' and file.is_file()
-    ])
+    for unit in ['B', 'KB', 'MB', 'GB']:
+        if bytes_value < 1024.0:
+            return f"{bytes_value:.1f} {unit}" if unit != 'B' else f"{bytes_value} {unit}"
+        bytes_value /= 1024.0
+    return f"{bytes_value:.1f} TB"
+
+
+def is_url_valid(url: str, whitelist: Optional[List[str]] = None) -> bool:
+    """
+    Validate URL against whitelist and basic format requirements
+    
+    Args:
+        url: URL to validate
+        whitelist: List of allowed domains or IP addresses (optional)
+        
+    Returns:
+        True if URL is valid, False otherwise
+    """
+    import re
+    from urllib.parse import urlparse
+    
+    # Basic URL format validation
+    url_pattern = re.compile(
+        r'^https?://'  # http:// or https://
+        r'(?:(?:[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?\.)+[A-Z]{2,6}\.?'  # domain
+        r'|localhost)'  # localhost
+        r'|(?:\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}))'  # IP address
+        r'(?:\:\d+)?'  # optional port
+        r'(?:/?|[/?]\S+)$', re.IGNORECASE)
+    
+    if not url_pattern.match(url):
+        return False
+    
+    # Parse URL components
+    parsed = urlparse(url)
+    hostname = parsed.hostname
+    
+    # Check whitelist if provided
+    if whitelist:
+        if hostname not in whitelist:
+            return False
+    
+    # Additional checks
+    if parsed.scheme not in ['http', 'https']:
+        return False
+    
+    return True

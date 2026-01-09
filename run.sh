@@ -47,7 +47,7 @@ fi
 # Check dependencies
 echo ""
 echo -e "${GREEN}[INFO]${NC} Checking dependencies..."
-if python3 -c "import PyPDF2, pdf2image, openai, psutil" 2>/dev/null; then
+if python3 -c "import PyPDF2, fitz, requests, psutil" 2>/dev/null; then
     echo -e "${GREEN}[INFO]${NC} All dependencies are installed"
 else
     echo -e "${YELLOW}[WARN]${NC} Some dependencies are missing"
@@ -55,28 +55,7 @@ else
     pip install -r requirements.txt
 fi
 
-# Check for Poppler
-echo ""
-echo -e "${GREEN}[INFO]${NC} Checking for Poppler..."
-if command -v pdfinfo &> /dev/null; then
-    echo -e "${GREEN}[INFO]${NC} Poppler is installed"
-    pdfinfo -v 2>&1 | head -n 1
-else
-    echo ""
-    echo -e "${YELLOW}[WARN]${NC} Poppler not found"
-    echo ""
-    echo "Poppler is required for VLM processing!"
-    echo ""
-    echo "To install Poppler:"
-    if [[ "$OSTYPE" == "linux-gnu"* ]]; then
-        echo "  sudo apt install poppler-utils"
-    elif [[ "$OSTYPE" == "darwin"* ]]; then
-        echo "  brew install poppler"
-    fi
-    echo ""
-    echo "You can still use Traditional OCR mode without Poppler."
-    echo ""
-fi
+# Poppler check removed (PyMuPDF does not require external binaries)
 
 # Check for LM Studio (optional)
 echo ""
@@ -122,6 +101,21 @@ echo "==============================================="
 echo "  Starting PDF Processing System"
 echo "==============================================="
 echo ""
+
+# Run system diagnostics
+echo ""
+echo "Running system diagnostics..."
+python3 test_system.py
+
+if [ $? -ne 0 ]; then
+    echo ""
+    echo -e "${YELLOW}[WARN]${NC} System tests failed!"
+    read -p "Do you want to continue anyway? (y/n) " -n 1 -r
+    echo ""
+    if [[ ! $REPLY =~ ^[Yy]$ ]]; then
+        exit 1
+    fi
+fi
 
 # Run the application
 python3 main.py

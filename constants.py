@@ -1,46 +1,52 @@
 """
-Configuration constants for PDF Processing System
+Constants for PDF Processing System
 """
 
-# Image processing
+# Status constants
+STATUS_NO_TEXT = "No text extracted"
+STATUS_ERROR = "Processing error"
+STATUS_STOPPED = "Processing stopped"
+
+# Default values
 DEFAULT_DPI = 200
-MIN_DPI = 72
-MAX_DPI = 600
+DEFAULT_LOG_FILE = "processing.log"
+LOG_FORMAT = "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+LOG_DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
+HISTORY_LOG_FILE = "processed_files.log"
+
+
+# Progress tracking
+PROGRESS_UPDATE_INTERVAL = 5
+
+# Image format
 IMAGE_FORMAT = "PNG"
+VLM_MAX_DIMENSION = 1024
 
-# API settings
-DEFAULT_TIMEOUT = 30
-DEFAULT_MAX_TOKENS = 1000
-DEFAULT_TEMPERATURE = 0.1
-API_RETRY_ATTEMPTS = 3
-API_RETRY_DELAY = 2  # seconds
 
-# Threading
-DEFAULT_MAX_WORKERS = 4
-MIN_WORKERS = 1
-MAX_WORKERS = 16
+# Priority list of preferred VLM models (ordered by preference)
+VLM_MODEL_PRIORITY_LIST = ["qwen/qwen3-vl-8b", "qwen3-vl-8b", "mineru2.5-2509-1.2b", "paddleocr-vl-half-pured", "granite-docling-258m", "allenai/olmocr-2-7b", "olmocr-2-7b", "llava-1.5", "llava-next", "qwen-vl", "phi3-vision"]
 
-# Queue settings
-QUEUE_TIMEOUT = 1  # seconds
-QUEUE_JOIN_TIMEOUT = 60  # seconds
+# Supported extraction methods
+EXTRACTION_METHODS = ["traditional", "vlm"]
 
-# Processing
-BATCH_SIZE = 10
-PROGRESS_UPDATE_INTERVAL = 5  # files
-
-# File paths
-DEFAULT_OUTPUT_DIR = "output"
-DEFAULT_CACHE_DIR = "cache"
-DEFAULT_LOG_FILE = "pdf_processing.log"
-
-# VLM prompt
-VLM_EXTRACTION_PROMPT = "Extract all readable text from this image. Return only the text content without any additional comments."
-
-# Status messages
-STATUS_STOPPED = "[STOPPED]"
-STATUS_NO_TEXT = "[NO TEXT EXTRACTED]"
-STATUS_ERROR = "[ERROR]"
-
-# Logging
-LOG_FORMAT = '%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-LOG_DATE_FORMAT = '%Y-%m-%d %H:%M:%S'
+# Configuration defaults
+DEFAULT_CONFIG = {
+    "processing": {
+        "dpi": DEFAULT_DPI,
+        "max_workers": 4
+    },
+    "lm_studio": {
+        "base_url": "http://localhost:1234/v1",
+        "timeout": 300,
+        "max_retries": 3,
+        "retry_delay": 2
+    },
+    "paths": {
+        "log_file": DEFAULT_LOG_FILE,
+        "output_dir": "results"
+    },
+    "security": {
+        "verify_ssl": True
+    },
+    "model_priority_list": VLM_MODEL_PRIORITY_LIST
+}
