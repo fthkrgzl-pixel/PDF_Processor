@@ -1,12 +1,12 @@
-# PDF Processing System v0.0.3 - Requirements
+# PDF Processing System v0.0.4 - Requirements
 # Python 3.8+ required
 
 # Core PDF Processing
 PyPDF2==3.0.1
-PyMuPDF==1.24.14  # fitz - Replaces pdf2image/poppler
+PyMuPDF==1.24.14
 
 # Image Processing
-Pillow==10.4.0
+Pillow
 
 # System Resources and Monitoring
 psutil==6.1.0
@@ -17,19 +17,10 @@ requests==2.32.3
 # Optional: CPU info detection
 py-cpuinfo==9.0.0
 
-# Development Dependencies (optional)
-# pytest==8.3.0
-# pytest-cov==4.1.0
-# black==24.0.0
-# flake8==7.0.0
+# --- v0.0.4 Web Dashboard & Database ---
+streamlit==1.40.1
+pandas
+altair==5.3.0
+watchdog==6.0.0  # For better file watching in Streamlit
+pyinstaller
 
-# IMPORTANT SYSTEM DEPENDENCIES:
-# 
-# 1. LM Studio (for VLM processing)
-#    Download from: https://lmstudio.ai/
-#    - Install and load a Vision-Language Model (qwen, olmocr, llava, etc.)
-#    - Start the Local Server on port 1234 (default)
-#
-# 2. NO EXTERNAL BINARIES REQUIRED!
-#    - PyMuPDF (fitz) handles PDF rendering natively
-#    - No need for Poppler or Tesseract

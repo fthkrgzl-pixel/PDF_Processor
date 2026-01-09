@@ -152,18 +152,41 @@ def main():
         # Setup signal handler for Ctrl+C
         setup_signal_handler(processor)
         
-        # Setup VLM if needed
+        # Setup VLM if needed (for VLM extraction OR AI cleanup)
+        # We might not know if cleanup is needed yet for traditional, 
+        # so we might need to ask first or just setup VLM if user wants it later.
+        # Better flow: Ask about method, then ask about cleanup, THEN setup VLM.
+        
+        # Method is already chosen.
+        
+        # Ask about cleanup if using traditional
+        enable_cleanup = False
         if method == "vlm":
+            # For VLM, cleanup is optional but recommended
+            pass # Will ask later or assume? Current code asks later.
+        else:
+            # For Traditional, ask if they want AI cleanup
+            enable_cleanup = confirm_action("Enable AI Cleanup (requires LM Studio)?", False)
+
+        # Setup VLM if extraction needs it OR cleanup needs it
+        if method == "vlm" or enable_cleanup:
             default_url = config.get('lm_studio.base_url')
             vlm_url = get_vlm_url(default_url)
             
             print("\nConnecting to VLM server...")
             connection_result = processor.setup_vlm(vlm_url)
+            
             if not connection_result:
                 logger.warning("Failed to connect to VLM server")
                 print("\n⚠ WARNING: Failed to connect to VLM server")
-                print("Falling back to traditional extraction")
-                method = "traditional"
+                
+                if method == "vlm":
+                    print("Falling back to traditional extraction (Cleanup disabled)")
+                    method = "traditional"
+                    enable_cleanup = False
+                else:
+                    print("Cleanup disabled due to connection failure")
+                    enable_cleanup = False
             else:
                 logger.info("VLM client connected successfully")
         
@@ -176,6 +199,7 @@ def main():
         print("=" * 60)
         print(f"Folder: {folder_path}")
         print(f"Method: {method.upper()}")
+        print(f"Cleanup: {'Enabled' if enable_cleanup else 'Disabled'}")
         print(f"Workers: {config.get('processing.max_workers')}")
         print()
         print("Press Ctrl+C at any time to stop gracefully")
@@ -185,10 +209,10 @@ def main():
             print("Processing cancelled")
             return
         
-        # Optional AI Cleanup (ask once)
-        enable_cleanup = False
+        # Optional AI Cleanup (ask for VLM if not already set or confirmed)
         if method == "vlm":
-            enable_cleanup = confirm_action("Do you want to clean up results using AI? (Recommended)", False)
+             # We deferred this question for VLM users
+             enable_cleanup = confirm_action("Do you want to clean up results using AI? (Recommended)", False)
 
         # Process folder
         print("\n" + "=" * 60)

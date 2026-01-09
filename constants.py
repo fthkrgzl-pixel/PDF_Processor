@@ -48,5 +48,8 @@ DEFAULT_CONFIG = {
     "security": {
         "verify_ssl": True
     },
+    "api": {
+        "max_tokens": 4096
+    },
     "model_priority_list": VLM_MODEL_PRIORITY_LIST
 }

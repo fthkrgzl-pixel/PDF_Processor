@@ -99,6 +99,7 @@ class PDFProcessingSystem:
                 max_retries=self.config.get('lm_studio.max_retries'),
                 retry_delay=self.config.get('lm_studio.retry_delay'),
                 verify_ssl=self.config.get('security.verify_ssl'),
+                max_tokens=self.config.get('api.max_tokens'),
                 stop_callback=self.is_stop_requested
             )
             

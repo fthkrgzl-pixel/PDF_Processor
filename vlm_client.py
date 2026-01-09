@@ -26,6 +26,7 @@ class VLMClient:
                 max_retries: int = 3,
                 retry_delay: float = 2.0,
                 verify_ssl: bool = True,
+                max_tokens: int = 1024,
                 model_priority_list: Optional[list] = None,
                 stop_callback: Optional[callable] = None):
         """
@@ -50,6 +51,7 @@ class VLMClient:
             self.verify_ssl = False
         else:
             self.verify_ssl = verify_ssl
+        self.max_tokens = max_tokens
         self.model_priority_list = model_priority_list or VLM_MODEL_PRIORITY_LIST
 
         # 🔒 Connection check throttling (prevents server overload)
@@ -136,7 +138,7 @@ class VLMClient:
                     ]
                 }
             ],
-            "max_tokens": 1024
+            "max_tokens": self.max_tokens
         }
         
         for attempt in range(self.max_retries):

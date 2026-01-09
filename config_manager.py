@@ -54,6 +54,10 @@ class ConfigManager:
         # Merge security section
         if "security" in user_config:
             merged["security"] = {**merged["security"], **user_config["security"]}
+
+        # Merge api section
+        if "api" in user_config:
+            merged["api"] = {**merged["api"], **user_config["api"]}
         
         return merged
     
