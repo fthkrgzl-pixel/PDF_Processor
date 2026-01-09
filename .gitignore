@@ -91,4 +91,3 @@ htmlcov/
 .mypy_cache/
 .dmypy.json
 dmypy.json
-.source_temp/
