@@ -1,0 +1,31 @@
+{
+  "lm_studio": {
+    "base_url": "http://localhost:1234/v1",
+    "timeout": 30,
+    "max_retries": 3,
+    "retry_delay": 2
+  },
+  "processing": {
+    "dpi": 200,
+    "max_workers": 4,
+    "batch_size": 10,
+    "image_format": "PNG"
+  },
+  "paths": {
+    "output_dir": "output",
+    "cache_dir": "cache",
+    "log_file": "pdf_processing.log"
+  },
+  "api": {
+    "max_tokens": 1000,
+    "temperature": 0.1
+  },
+  "security": {
+    "allowed_remote_hosts": [
+      "localhost",
+      "127.0.0.1",
+      "192.168.1.0/24"
+    ],
+    "verify_ssl": true
+  }
+}
