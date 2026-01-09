@@ -1,0 +1,26 @@
+# PDF Processing System v0.0.4 - Requirements
+# Python 3.8+ required
+
+# Core PDF Processing
+PyPDF2==3.0.1
+PyMuPDF==1.24.14
+
+# Image Processing
+Pillow
+
+# System Resources and Monitoring
+psutil==6.1.0
+
+# HTTP Requests (for VLM API)
+requests==2.32.3
+
+# Optional: CPU info detection
+py-cpuinfo==9.0.0
+
+# --- v0.0.4 Web Dashboard & Database ---
+streamlit==1.40.1
+pandas
+altair==5.3.0
+watchdog==6.0.0  # For better file watching in Streamlit
+pyinstaller
+
